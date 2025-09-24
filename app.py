@@ -2,9 +2,9 @@
 
 from flask import Flask, render_template, jsonify, request
 import json
+from datetime import datetime
 from reversi import ReversiGame, Player
 from ai_player import ReversiAI
-from game_manager import GameManager
 
 app = Flask(__name__)
 app.secret_key = 'reversi-simulator-key'
@@ -14,7 +14,7 @@ game = ReversiGame()
 ai = ReversiAI(depth=3, use_parallel=True)  # Optimized for deployment
 user_player = Player.BLACK
 setup_mode = False
-game_manager = GameManager()
+# game_manager removed - using localStorage instead
 game_mode = 'evaluate'  # 'game' or 'evaluate'
 ai_auto_play = True
 
@@ -221,172 +221,97 @@ def get_valid_moves():
         'count': len(positions)
     })
 
-@app.route('/api/save-game', methods=['POST'])
-def save_game():
-    """Save the current game state"""
-    global game, user_player, game_manager
-    
-    data = request.json
-    filename = data.get('filename', '')
-    
-    if not filename:
-        # Generate automatic filename if none provided
-        filename = game_manager.generate_filename("game")
-    
-    # Add metadata about the game
-    metadata = {
-        'user_player': player_to_string(user_player) if user_player else None,
-        'saved_by': 'user',
-        'game_type': 'reversi'
-    }
+@app.route('/api/export-game', methods=['GET'])
+def export_game():
+    """Export current game state for frontend localStorage"""
+    global game, user_player, game_mode
     
     try:
-        if game.save_to_file(filename, metadata):
-            return jsonify({
-                'success': True, 
-                'message': f'Game saved as {filename}',
-                'filename': filename
-            })
-        else:
-            return jsonify({
-                'success': False, 
-                'message': 'Failed to save game'
-            })
-    except Exception as e:
-        return jsonify({
-            'success': False, 
-            'message': f'Error saving game: {str(e)}'
-        })
-
-@app.route('/api/load-game', methods=['POST'])
-def load_game():
-    """Load a saved game state"""
-    global game, user_player, setup_mode, game_manager
-    
-    data = request.json
-    filename = data.get('filename', '')
-    
-    if not filename:
-        return jsonify({'success': False, 'message': 'Filename is required'})
-    
-    # Validate the game file first
-    if not game_manager.validate_game_file(filename):
-        return jsonify({'success': False, 'message': 'Invalid or corrupted game file'})
-    
-    try:
-        if game.load_from_file(filename):
-            # Get game info to restore user settings
-            game_info = game_manager.get_game_info(filename)
-            if game_info and 'metadata' in game_info['game_data']:
-                metadata = game_info['game_data']['metadata']
-                saved_user_player = metadata.get('user_player')
-                if saved_user_player:
-                    user_player = string_to_player(saved_user_player)
-            
-            # Exit setup mode when loading a game
-            setup_mode = False
-            
-            return jsonify({
-                'success': True, 
-                'message': f'Game loaded from {filename}',
-                'filename': filename
-            })
-        else:
-            return jsonify({
-                'success': False, 
-                'message': 'Failed to load game'
-            })
-    except Exception as e:
-        return jsonify({
-            'success': False, 
-            'message': f'Error loading game: {str(e)}'
-        })
-
-@app.route('/api/saved-games')
-def list_saved_games():
-    """List all saved games"""
-    global game_manager
-    
-    try:
-        games = game_manager.list_saved_games()
+        black_count, white_count = game.get_score()
+        
+        game_data = {
+            'board': board_to_array(),
+            'current_player': player_to_string(game.current_player),
+            'score': {
+                'black': black_count,
+                'white': white_count
+            },
+            'user_player': player_to_string(user_player) if user_player else None,
+            'game_mode': game_mode,
+            'game_over': game.is_game_over(),
+            'winner': player_to_string(game.get_winner()) if game.is_game_over() and game.get_winner() else None,
+            'timestamp': datetime.now().isoformat(),
+            'version': '2.0'
+        }
+        
         return jsonify({
             'success': True,
-            'games': games,
-            'count': len(games)
+            'game_data': game_data
         })
     except Exception as e:
         return jsonify({
             'success': False,
-            'message': f'Error listing games: {str(e)}'
+            'message': f'Error exporting game: {str(e)}'
         })
 
-@app.route('/api/delete-game', methods=['POST'])
-def delete_saved_game():
-    """Delete a saved game"""
-    global game_manager
+@app.route('/api/import-game', methods=['POST'])
+def import_game():
+    """Import game state from frontend localStorage"""
+    global game, user_player, setup_mode, game_mode
     
     data = request.json
-    filename = data.get('filename', '')
+    game_data = data.get('game_data', {})
     
-    if not filename:
-        return jsonify({'success': False, 'message': 'Filename is required'})
-    
-    try:
-        if game_manager.delete_saved_game(filename):
-            return jsonify({
-                'success': True,
-                'message': f'Game {filename} deleted successfully'
-            })
-        else:
-            return jsonify({
-                'success': False,
-                'message': 'Game file not found or could not be deleted'
-            })
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'message': f'Error deleting game: {str(e)}'
-        })
-
-@app.route('/api/game-info/<filename>')
-def get_game_info(filename):
-    """Get detailed information about a saved game"""
-    global game_manager
+    if not game_data:
+        return jsonify({'success': False, 'message': 'Game data is required'})
     
     try:
-        game_info = game_manager.get_game_info(filename)
-        if game_info:
-            return jsonify({
-                'success': True,
-                'info': game_info
-            })
-        else:
-            return jsonify({
-                'success': False,
-                'message': 'Game file not found or invalid'
-            })
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'message': f'Error getting game info: {str(e)}'
-        })
-
-@app.route('/api/save-directory-stats')
-def get_save_directory_stats():
-    """Get statistics about the saved games directory"""
-    global game_manager
-    
-    try:
-        stats = game_manager.get_save_directory_stats()
+        # Validate game data structure
+        required_fields = ['board', 'current_player']
+        for field in required_fields:
+            if field not in game_data:
+                return jsonify({'success': False, 'message': f'Missing required field: {field}'})
+        
+        # Validate board structure
+        board = game_data['board']
+        if len(board) != 8 or any(len(row) != 8 for row in board):
+            return jsonify({'success': False, 'message': 'Invalid board structure'})
+        
+        # Clear the current game
+        game.clear_board()
+        
+        # Load the board state
+        for row in range(8):
+            for col in range(8):
+                piece_str = board[row][col]
+                if piece_str != 'empty':
+                    game.board[row][col] = string_to_player(piece_str)
+        
+        # Set game state
+        game.current_player = string_to_player(game_data['current_player'])
+        
+        # Restore user settings
+        if 'user_player' in game_data and game_data['user_player']:
+            user_player = string_to_player(game_data['user_player'])
+        
+        if 'game_mode' in game_data:
+            game_mode = game_data['game_mode']
+        
+        # Exit setup mode when loading a game
+        setup_mode = False
+        
         return jsonify({
             'success': True,
-            'stats': stats
+            'message': 'Game loaded successfully'
         })
+        
     except Exception as e:
         return jsonify({
             'success': False,
-            'message': f'Error getting directory stats: {str(e)}'
+            'message': f'Error importing game: {str(e)}'
         })
+
+# File-based save/load endpoints removed - using localStorage instead
 
 @app.route('/api/set-mode', methods=['POST'])
 def set_mode():

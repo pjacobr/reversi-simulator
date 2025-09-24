@@ -1047,29 +1047,7 @@
                 }
             }
             
-            // Special API call for save operations that preserves current UI state
-            async saveOnlyApiCall(url, options = {}) {
-                // Minimal fetch call without any loading states or UI updates
-                try {
-                    const response = await fetch(url, {
-                        headers: { 'Content-Type': 'application/json' },
-                        ...options
-                    });
-                    
-                    if (!response.ok) {
-                        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-                    }
-                    
-                    const data = await response.json();
-                    console.log('💾 Save operation completed, preserving UI state');
-                    return data;
-                } catch (error) {
-                    console.error('Save API Error:', error);
-                    this.showStatus('Save failed: ' + error.message, 'error');
-                    return { success: false, error: error.message };
-                }
-                // No finally block - don't change any UI state at all
-            }
+// saveOnlyApiCall removed - using localStorage instead
             
             // Toggle auto-save functionality
             toggleAutoSave() {
@@ -1089,23 +1067,20 @@
                 console.log(`🔄 Auto-save ${this.autoSaveEnabled ? 'enabled' : 'disabled'}`);
             }
             
-            // Auto-save to current file when board state changes
+            // Auto-save to current game when board state changes
             async autoSave() {
                 if (!this.autoSaveEnabled || !this.currentGameFile || this.saving) {
-                    return; // Skip if auto-save disabled, no current file, or already saving
+                    return;
                 }
                 
                 this.saving = true;
                 try {
-                    const filename = this.currentGameFile.replace('.json', '');
-                    const data = await this.saveOnlyApiCall('/api/save-game', {
-                        method: 'POST',
-                        body: JSON.stringify({ filename })
-                    });
-                    
-                    if (data.success) {
-                        console.log(`💾 Auto-saved to ${filename}`);
-                        // Show subtle feedback without disrupting gameplay
+                    const gameData = await this.apiCall('/api/export-game');
+                    if (gameData.success) {
+                        this.saveGameToStorage(this.currentGameFile, gameData.game_data);
+                        console.log(`💾 Auto-saved to ${this.currentGameFile}`);
+                        
+                        // Show subtle feedback
                         const statusEl = document.getElementById('status-message');
                         const originalText = statusEl.textContent;
                         const originalClass = statusEl.className;
@@ -1113,7 +1088,6 @@
                         statusEl.textContent = '💾 Auto-saved';
                         statusEl.className = 'status-message success';
                         
-                        // Restore original status after 1 second
                         setTimeout(() => {
                             statusEl.textContent = originalText;
                             statusEl.className = originalClass;
@@ -1121,10 +1095,56 @@
                     }
                 } catch (error) {
                     console.log('Auto-save failed:', error.message);
-                    // Don't show error to user for auto-save failures
                 } finally {
                     this.saving = false;
                 }
+            }
+
+            // localStorage helper methods
+            saveGameToStorage(gameName, gameData) {
+                const savedGames = this.getSavedGamesFromStorage();
+                
+                // Add metadata
+                const gameWithMetadata = {
+                    ...gameData,
+                    name: gameName,
+                    saved_at: new Date().toISOString()
+                };
+                
+                // Update or add the game
+                const existingIndex = savedGames.findIndex(g => g.name === gameName);
+                if (existingIndex >= 0) {
+                    savedGames[existingIndex] = gameWithMetadata;
+                } else {
+                    savedGames.push(gameWithMetadata);
+                }
+                
+                // Sort by save time (newest first)
+                savedGames.sort((a, b) => new Date(b.saved_at) - new Date(a.saved_at));
+                
+                localStorage.setItem('reversi_saved_games', JSON.stringify(savedGames));
+            }
+
+            getSavedGamesFromStorage() {
+                try {
+                    const saved = localStorage.getItem('reversi_saved_games');
+                    return saved ? JSON.parse(saved) : [];
+                } catch (error) {
+                    console.error('Error reading saved games:', error);
+                    return [];
+                }
+            }
+
+            loadGameFromStorage(gameName) {
+                const savedGames = this.getSavedGamesFromStorage();
+                const game = savedGames.find(g => g.name === gameName);
+                return game || null;
+            }
+
+            deleteGameFromStorage(gameName) {
+                const savedGames = this.getSavedGamesFromStorage();
+                const filteredGames = savedGames.filter(g => g.name !== gameName);
+                localStorage.setItem('reversi_saved_games', JSON.stringify(filteredGames));
             }
 
             async refreshGameState() {
@@ -1514,7 +1534,7 @@
                 }
             }
 
-            // Save/Load functionality
+            // Save/Load functionality using localStorage
             showSaveDialog() {
                 const dialog = document.getElementById('save-dialog');
                 const currentGameInfo = document.getElementById('current-game-info');
@@ -1524,11 +1544,11 @@
                 // Show current game info if we have a loaded game
                 if (this.currentGameFile) {
                     currentGameInfo.classList.remove('hidden');
-                    currentGameName.textContent = this.currentGameFile.replace('.json', '');
-                    filenameInput.placeholder = 'Enter filename (leave empty to overwrite current game)';
+                    currentGameName.textContent = this.currentGameFile;
+                    filenameInput.placeholder = 'Enter game name (leave empty to overwrite current game)';
                 } else {
                     currentGameInfo.classList.add('hidden');
-                    filenameInput.placeholder = 'Enter filename (optional)';
+                    filenameInput.placeholder = 'Enter game name (optional)';
                 }
                 
                 dialog.classList.remove('hidden');
@@ -1541,49 +1561,41 @@
             }
 
             async confirmSave() {
-                this.saving = true; // Prevent auto-refresh during save
+                this.saving = true;
                 
                 try {
-                    const filename = document.getElementById('save-filename').value.trim();
-                    let targetFilename;
+                    const gameName = document.getElementById('save-filename').value.trim();
+                    let targetGameName;
                     
-                    if (filename) {
-                        // User provided a filename - use it
-                        targetFilename = filename;
+                    if (gameName) {
+                        targetGameName = gameName;
                     } else if (this.currentGameFile) {
-                        // No filename provided but we have a current game - overwrite it
-                        targetFilename = this.currentGameFile.replace('.json', '');
+                        targetGameName = this.currentGameFile;
                     } else {
-                        // No filename and no current game - let backend generate one
-                        targetFilename = undefined;
+                        // Generate automatic name
+                        const timestamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '_');
+                        targetGameName = `game_${timestamp}`;
                     }
                     
-                    // Use special save-only API call that doesn't refresh state
-                    const data = await this.saveOnlyApiCall('/api/save-game', {
-                        method: 'POST',
-                        body: JSON.stringify({ filename: targetFilename })
-                    });
-                    
-                    if (data.success) {
-                        this.currentGameFile = data.filename; // Track the saved file
+                    // Get current game state from server
+                    const gameData = await this.apiCall('/api/export-game');
+                    if (gameData.success) {
+                        // Save to localStorage
+                        this.saveGameToStorage(targetGameName, gameData.game_data);
+                        this.currentGameFile = targetGameName;
                         this.hideSaveDialog();
                         
-                        if (filename) {
-                            this.showStatus(`Game saved as ${data.filename.replace('.json', '')}`, 'success');
-                        } else {
-                            this.showStatus(`Game overwritten: ${data.filename.replace('.json', '')}`, 'success');
-                        }
-                        
-                        // Explicitly DO NOT refresh state - just saving to disk
-                        console.log('💾 Game saved without affecting current state');
+                        this.showStatus(`Game saved as '${targetGameName}'`, 'success');
                     }
+                } catch (error) {
+                    this.showStatus('Failed to save game: ' + error.message, 'error');
                 } finally {
-                    this.saving = false; // Re-enable auto-refresh
+                    this.saving = false;
                 }
             }
 
             async showGamesDialog() {
-                await this.refreshGamesList();
+                this.refreshGamesList();
                 document.getElementById('games-dialog').classList.remove('hidden');
             }
 
@@ -1591,11 +1603,9 @@
                 document.getElementById('games-dialog').classList.add('hidden');
             }
 
-            async refreshGamesList() {
-                const data = await this.apiCall('/api/saved-games');
-                if (data.success) {
-                    this.displayGamesList(data.games);
-                }
+            refreshGamesList() {
+                const games = this.getSavedGamesFromStorage();
+                this.displayGamesList(games);
             }
 
             displayGamesList(games) {
@@ -1608,8 +1618,8 @@
                 
                 let html = '';
                 games.forEach(game => {
-                    const date = new Date(game.timestamp).toLocaleDateString();
-                    const time = new Date(game.timestamp).toLocaleTimeString();
+                    const date = new Date(game.saved_at || game.timestamp).toLocaleDateString();
+                    const time = new Date(game.saved_at || game.timestamp).toLocaleTimeString();
                     const status = game.game_over ? 'Finished' : 'In Progress';
                     const winner = game.winner ? ` • Winner: ${game.winner}` : '';
                     
@@ -1624,10 +1634,10 @@
                                     </div>
                                 </div>
                                 <div style="display: flex; gap: 8px;">
-                                    <button class="btn secondary" style="font-size: 0.8rem; padding: 8px 12px;" onclick="ui.loadGame('${game.filename}')">
+                                    <button class="btn secondary" style="font-size: 0.8rem; padding: 8px 12px;" onclick="ui.loadGame('${game.name}')">
                                         📂 Load
                                     </button>
-                                    <button class="btn danger" style="font-size: 0.8rem; padding: 8px 12px;" onclick="ui.deleteGame('${game.filename}')">
+                                    <button class="btn danger" style="font-size: 0.8rem; padding: 8px 12px;" onclick="ui.deleteGame('${game.name}')">
                                         🗑️ Delete
                                     </button>
                                 </div>
@@ -1639,32 +1649,45 @@
                 gamesList.innerHTML = html;
             }
 
-            async loadGame(filename) {
-                if (confirm(`Load '${filename.replace('.json', '')}'? This will replace the current game.`)) {
-                    const data = await this.apiCall('/api/load-game', {
-                        method: 'POST',
-                        body: JSON.stringify({ filename })
-                    });
-                    
-                    if (data.success) {
-                        this.currentGameFile = filename; // Track the loaded file
-                        await this.refreshGameState();
-                        this.hideGamesDialog();
-                        this.showStatus(`Loaded: ${filename.replace('.json', '')}`, 'success');
+            async loadGame(gameName) {
+                if (confirm(`Load '${gameName}'? This will replace the current game.`)) {
+                    try {
+                        const gameData = this.loadGameFromStorage(gameName);
+                        if (gameData) {
+                            // Send game data to server
+                            const result = await this.apiCall('/api/import-game', {
+                                method: 'POST',
+                                body: JSON.stringify({ game_data: gameData })
+                            });
+                            
+                            if (result.success) {
+                                this.currentGameFile = gameName;
+                                await this.refreshGameState();
+                                this.hideGamesDialog();
+                                this.showStatus(`Loaded: ${gameName}`, 'success');
+                            }
+                        } else {
+                            this.showStatus('Game not found', 'error');
+                        }
+                    } catch (error) {
+                        this.showStatus('Failed to load game: ' + error.message, 'error');
                     }
                 }
             }
 
-            async deleteGame(filename) {
-                if (confirm(`Delete '${filename.replace('.json', '')}'? This cannot be undone.`)) {
-                    const data = await this.apiCall('/api/delete-game', {
-                        method: 'POST',
-                        body: JSON.stringify({ filename })
-                    });
-                    
-                    if (data.success) {
-                        this.showStatus(`Deleted: ${filename.replace('.json', '')}`, 'success');
-                        await this.refreshGamesList();
+            deleteGame(gameName) {
+                if (confirm(`Delete '${gameName}'? This cannot be undone.`)) {
+                    try {
+                        this.deleteGameFromStorage(gameName);
+                        this.showStatus(`Deleted: ${gameName}`, 'success');
+                        this.refreshGamesList();
+                        
+                        // Clear current game file if it was the deleted game
+                        if (this.currentGameFile === gameName) {
+                            this.currentGameFile = null;
+                        }
+                    } catch (error) {
+                        this.showStatus('Failed to delete game: ' + error.message, 'error');
                     }
                 }
             }
