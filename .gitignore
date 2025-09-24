@@ -1,0 +1,56 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual Environment
+venv/
+env/
+ENV/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Local development
+debug_scoring.py
+test_*.py
+performance_test.py
+quick_speed_test.py
+integration_test.py
+demo_save_load.py
+
+# Documentation (keep README.md)
+*.md
+!README.md
+
+# Game saves (optional - you might want to keep some examples)
+saved_games/
+!saved_games/example.json

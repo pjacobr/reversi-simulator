@@ -1,0 +1,10 @@
+# Core dependencies
+Flask==3.0.0
+Werkzeug==3.0.1
+
+# Development dependencies
+watchdog==6.0.0
+
+# Optional: For better development experience
+# python-dotenv==1.0.0  # For environment variables
+# flask-cors==4.0.0     # If you need CORS support

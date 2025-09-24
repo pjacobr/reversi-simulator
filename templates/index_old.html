@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reversi Pro - Game & Analysis</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0f172a, #1e293b, #334155);
+            color: white;
+            min-height: 100vh;
+            padding: 0;
+            overflow-x: hidden;
+        }
+
+        .app-container {
+            display: flex;
+            min-height: 100vh;
+        }
+
+        /* Sidebar Navigation */
+        .sidebar {
+            width: 280px;
+            background: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(20px);
+            border-right: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            flex-direction: column;
+            padding: 20px 0;
+        }
+
+        .logo {
+            padding: 0 20px 20px 20px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            margin-bottom: 20px;
+        }
+
+        .logo h1 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin: 0;
+        }
+
+        .logo p {
+            font-size: 0.8rem;
+            opacity: 0.6;
+            margin: 5px 0 0 0;
+        }
+
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 400px;
+            gap: 30px;
+            align-items: start;
+        }
+
+        .game-area {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 30px;
+            backdrop-filter: blur(10px);
+        }
+
+        .board-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .board {
+            display: grid;
+            grid-template-columns: repeat(8, 60px);
+            grid-template-rows: repeat(8, 60px);
+            gap: 2px;
+            background: #2d4a3e;
+            padding: 10px;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        .square {
+            width: 60px;
+            height: 60px;
+            background: #4a7c59;
+            border: 1px solid #2d4a3e;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            position: relative;
+        }
+
+        .square:hover {
+            background: #5a8c69;
+            transform: scale(1.05);
+        }
+
+        .square.valid-move {
+            background: #6b9b7a;
+            box-shadow: inset 0 0 10px rgba(255,255,255,0.3);
+        }
+
+        .square.valid-move:hover {
+            background: #7bb584;
+        }
+
+        .square.highlighted {
+            background: #ffd700;
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { box-shadow: 0 0 5px #ffd700; }
+            50% { box-shadow: 0 0 20px #ffd700; }
+        }
+
+        .piece {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            border: 3px solid rgba(255,255,255,0.3);
+            transition: transform 0.3s;
+        }
+
+        .piece.black {
+            background: radial-gradient(circle at 30% 30%, #666, #000);
+        }
+
+        .piece.white {
+            background: radial-gradient(circle at 30% 30%, #fff, #ddd);
+        }
+
+        .piece:hover {
+            transform: scale(1.1);
+        }
+
+        .board-labels {
+            margin-top: 15px;
+            font-size: 0.9rem;
+            opacity: 0.7;
+        }
+
+        .controls {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 30px;
+            backdrop-filter: blur(10px);
+        }
+
+        .control-section {
+            margin-bottom: 25px;
+        }
+
+        .control-section h3 {
+            margin-bottom: 15px;
+            color: #ffd700;
+            border-bottom: 2px solid #ffd700;
+            padding-bottom: 5px;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #4CAF50, #45a049);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        .btn.secondary {
+            background: linear-gradient(135deg, #2196F3, #1976D2);
+        }
+
+        .btn.danger {
+            background: linear-gradient(135deg, #f44336, #d32f2f);
+        }
+
+        .btn.active {
+            background: linear-gradient(135deg, #ffd700, #ffb300);
+            color: #333;
+        }
+
+        .score-display {
+            display: flex;
+            justify-content: space-between;
+            background: rgba(0,0,0,0.2);
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+
+        .score-item {
+            text-align: center;
+            flex: 1;
+        }
+
+        .score-item h4 {
+            margin-bottom: 5px;
+            font-size: 1.1rem;
+        }
+
+        .score-value {
+            font-size: 2rem;
+            font-weight: bold;
+        }
+
+        .team-selection {
+            display: flex;
+            gap: 10px;
+        }
+
+        .team-btn {
+            flex: 1;
+            padding: 12px;
+            background: rgba(255,255,255,0.1);
+            border: 2px solid transparent;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .team-btn:hover {
+            background: rgba(255,255,255,0.2);
+        }
+
+        .team-btn.selected {
+            border-color: #ffd700;
+            background: rgba(255,215,0,0.2);
+        }
+
+        .team-piece {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            border: 1px solid rgba(255,255,255,0.3);
+        }
+
+        .analysis-panel {
+            background: rgba(0,0,0,0.2);
+            border-radius: 10px;
+            padding: 15px;
+            margin-top: 15px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .analysis-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .analysis-item:last-child {
+            border-bottom: none;
+        }
+
+        .move-position {
+            font-weight: bold;
+            color: #ffd700;
+        }
+
+        .move-score {
+            font-size: 0.9rem;
+        }
+
+        .score-positive {
+            color: #4CAF50;
+        }
+
+        .score-negative {
+            color: #f44336;
+        }
+
+        .message {
+            background: rgba(0,0,0,0.3);
+            padding: 10px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            border-left: 4px solid #ffd700;
+        }
+
+        .setup-controls {
+            display: none;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .setup-controls.active {
+            display: flex;
+        }
+
+        .setup-buttons {
+            display: flex;
+            gap: 5px;
+        }
+
+        .setup-btn {
+            flex: 1;
+            padding: 8px;
+            font-size: 12px;
+        }
+
+        .loader {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            border-top-color: #ffd700;
+            animation: spin 1s linear infinite;
+            margin-left: 10px;
+        }
+
+        .dialog {
+            background: rgba(0,0,0,0.3);
+            border-radius: 10px;
+            padding: 15px;
+            margin-top: 15px;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+
+        .dialog h4 {
+            margin-bottom: 10px;
+            color: #ffd700;
+        }
+
+        .input-field {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid rgba(255,255,255,0.3);
+            border-radius: 5px;
+            background: rgba(255,255,255,0.1);
+            color: white;
+            margin-bottom: 10px;
+            font-size: 14px;
+        }
+
+        .input-field::placeholder {
+            color: rgba(255,255,255,0.5);
+        }
+
+        .input-field:focus {
+            outline: none;
+            border-color: #ffd700;
+            box-shadow: 0 0 5px rgba(255,215,0,0.3);
+        }
+
+        .game-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px;
+            margin-bottom: 8px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 8px;
+            border-left: 3px solid #ffd700;
+            transition: background 0.2s;
+        }
+
+        .game-item:hover {
+            background: rgba(255,255,255,0.1);
+        }
+
+        .game-info {
+            flex: 1;
+        }
+
+        .game-name {
+            font-weight: bold;
+            color: #ffd700;
+            margin-bottom: 2px;
+        }
+
+        .game-details {
+            font-size: 0.8rem;
+            opacity: 0.7;
+        }
+
+        .game-actions {
+            display: flex;
+            gap: 5px;
+        }
+
+        .game-btn {
+            background: linear-gradient(135deg, #4CAF50, #45a049);
+            color: white;
+            border: none;
+            padding: 5px 8px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 11px;
+            transition: all 0.2s;
+        }
+
+        .game-btn:hover {
+            transform: translateY(-1px);
+        }
+
+        .game-btn.danger {
+            background: linear-gradient(135deg, #f44336, #d32f2f);
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 20px;
+            opacity: 0.6;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        @media (max-width: 768px) {
+            .main-content {
+                grid-template-columns: 1fr;
+                gap: 20px;
+            }
+            
+            .board {
+                grid-template-columns: repeat(8, 45px);
+                grid-template-rows: repeat(8, 45px);
+            }
+            
+            .square {
+                width: 45px;
+                height: 45px;
+            }
+            
+            .piece {
+                width: 35px;
+                height: 35px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎯 Reversi Simulator</h1>
+            <p>Interactive board setup with AI move analysis</p>
+        </div>
+
+        <div class="main-content">
+            <div class="game-area">
+                <div class="board-container">
+                    <div id="board" class="board"></div>
+                    <div class="board-labels">
+                        Columns: a-h • Rows: 1-8 • Click squares to interact
+                    </div>
+                </div>
+            </div>
+
+            <div class="controls">
+                <div class="control-section">
+                    <h3>📊 Game Status</h3>
+                    <div class="score-display">
+                        <div class="score-item">
+                            <h4>● Black</h4>
+                            <div id="black-score" class="score-value">2</div>
+                        </div>
+                        <div class="score-item">
+                            <h4>○ White</h4>
+                            <div id="white-score" class="score-value">2</div>
+                        </div>
+                    </div>
+                    <div id="message" class="message">Welcome! Choose your team and start playing.</div>
+                </div>
+
+                <div class="control-section">
+                    <h3>⚫ Team Selection</h3>
+                    <div class="team-selection">
+                        <div class="team-btn" data-team="black">
+                            <div class="team-piece black"></div>
+                            Black
+                        </div>
+                        <div class="team-btn" data-team="white">
+                            <div class="team-piece white"></div>
+                            White
+                        </div>
+                    </div>
+                </div>
+
+                <div class="control-section">
+                    <h3>🎮 Game Controls</h3>
+                    <div class="button-group">
+                        <button class="btn" id="reset-btn">🔄 Reset</button>
+                        <button class="btn secondary" id="clear-btn">🧹 Clear</button>
+                        <button class="btn secondary" id="setup-btn">⚙️ Setup</button>
+                    </div>
+                    
+                    <div id="setup-controls" class="setup-controls">
+                        <div class="setup-buttons">
+                            <button class="btn setup-btn" data-piece="black">● Black</button>
+                            <button class="btn setup-btn" data-piece="white">○ White</button>
+                            <button class="btn setup-btn" data-piece="empty">✖ Remove</button>
+                        </div>
+                        <p style="font-size: 12px; opacity: 0.7; text-align: center;">Click board squares to place pieces</p>
+                    </div>
+                </div>
+
+                <div class="control-section">
+                    <h3>💾 Game Management</h3>
+                    <div class="button-group">
+                        <button class="btn" id="save-btn">💾 Save Game</button>
+                        <button class="btn secondary" id="load-btn">📂 Load Game</button>
+                        <button class="btn secondary" id="list-games-btn">📋 List Games</button>
+                    </div>
+                    
+                    <div id="save-dialog" class="dialog" style="display: none;">
+                        <h4>Save Game</h4>
+                        <input type="text" id="save-filename" placeholder="Enter filename (optional)" class="input-field">
+                        <div class="button-group">
+                            <button class="btn" id="confirm-save-btn">💾 Save</button>
+                            <button class="btn secondary" id="cancel-save-btn">❌ Cancel</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="control-section">
+                    <h3>🤖 AI Analysis</h3>
+                    <div class="button-group">
+                        <button class="btn" id="show-moves-btn">👁️ Show Moves</button>
+                        <button class="btn" id="best-move-btn">⭐ Best Move</button>
+                        <button class="btn" id="analyze-btn">📈 Analyze All</button>
+                    </div>
+                </div>
+
+                <div id="analysis-panel" class="analysis-panel" style="display: none;">
+                    <h4 style="margin-bottom: 10px;">Move Analysis</h4>
+                    <div id="analysis-results"></div>
+                </div>
+
+                <div id="games-panel" class="analysis-panel" style="display: none;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                        <h4>Saved Games</h4>
+                        <button class="btn" style="font-size: 12px; padding: 5px 10px;" onclick="ui.refreshGamesList()">🔄 Refresh</button>
+                    </div>
+                    <div id="games-list"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        class ReversiUI {
+            constructor() {
+                this.board = document.getElementById('board');
+                this.setupMode = false;
+                this.selectedPiece = 'black';
+                this.currentTeam = null;
+                this.gameState = null;
+                this.loading = false;
+                
+                this.initializeBoard();
+                this.setupEventListeners();
+                this.refreshGameState();
+                
+                // Auto-refresh every 2 seconds when not in setup mode
+                setInterval(() => {
+                    if (!this.setupMode && !this.loading) {
+                        this.refreshGameState();
+                    }
+                }, 2000);
+            }
+
+            initializeBoard() {
+                this.board.innerHTML = '';
+                
+                for (let row = 0; row < 8; row++) {
+                    for (let col = 0; col < 8; col++) {
+                        const square = document.createElement('div');
+                        square.className = 'square';
+                        square.dataset.row = row;
+                        square.dataset.col = col;
+                        square.dataset.position = this.coordsToPosition(row, col);
+                        
+                        square.addEventListener('click', (e) => this.handleSquareClick(e));
+                        
+                        this.board.appendChild(square);
+                    }
+                }
+            }
+
+            coordsToPosition(row, col) {
+                return String.fromCharCode(97 + col) + (row + 1);
+            }
+
+            setupEventListeners() {
+                // Team selection
+                document.querySelectorAll('.team-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        const team = e.currentTarget.dataset.team;
+                        this.setTeam(team);
+                    });
+                });
+
+                // Game controls
+                document.getElementById('reset-btn').addEventListener('click', () => this.resetGame());
+                document.getElementById('clear-btn').addEventListener('click', () => this.clearBoard());
+                document.getElementById('setup-btn').addEventListener('click', () => this.toggleSetupMode());
+
+                // Setup controls
+                document.querySelectorAll('.setup-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        this.selectedPiece = e.currentTarget.dataset.piece;
+                        document.querySelectorAll('.setup-btn').forEach(b => b.classList.remove('active'));
+                        e.currentTarget.classList.add('active');
+                    });
+                });
+
+                // AI controls
+                document.getElementById('show-moves-btn').addEventListener('click', () => this.showValidMoves());
+                document.getElementById('best-move-btn').addEventListener('click', () => this.showBestMove());
+                document.getElementById('analyze-btn').addEventListener('click', () => this.analyzeAllMoves());
+
+                // Game management controls
+                document.getElementById('save-btn').addEventListener('click', () => this.showSaveDialog());
+                document.getElementById('load-btn').addEventListener('click', () => this.showLoadDialog());
+                document.getElementById('list-games-btn').addEventListener('click', () => this.showGamesList());
+                document.getElementById('confirm-save-btn').addEventListener('click', () => this.confirmSave());
+                document.getElementById('cancel-save-btn').addEventListener('click', () => this.hideSaveDialog());
+
+                // Enter key in save dialog
+                document.getElementById('save-filename').addEventListener('keypress', (e) => {
+                    if (e.key === 'Enter') {
+                        this.confirmSave();
+                    }
+                });
+            }
+
+            async handleSquareClick(e) {
+                if (this.loading) return;
+                
+                const square = e.currentTarget;
+                const position = square.dataset.position;
+
+                if (this.setupMode) {
+                    await this.placePiece(position, this.selectedPiece);
+                } else {
+                    await this.makeMove(position);
+                }
+            }
+
+            async apiCall(url, options = {}) {
+                this.setLoading(true);
+                try {
+                    const response = await fetch(url, {
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        ...options
+                    });
+                    const data = await response.json();
+                    
+                    if (data.message) {
+                        this.showMessage(data.message, data.success ? 'success' : 'error');
+                    }
+                    
+                    return data;
+                } catch (error) {
+                    this.showMessage('Network error: ' + error.message, 'error');
+                    return { success: false };
+                } finally {
+                    this.setLoading(false);
+                }
+            }
+
+            async refreshGameState() {
+                const data = await this.apiCall('/api/game-state');
+                if (data.success !== false) {
+                    this.gameState = data;
+                    this.updateBoard();
+                    this.updateUI();
+                }
+            }
+
+            updateBoard() {
+                const squares = document.querySelectorAll('.square');
+                squares.forEach(square => {
+                    const row = parseInt(square.dataset.row);
+                    const col = parseInt(square.dataset.col);
+                    const piece = this.gameState.board[row][col];
+                    
+                    // Clear existing pieces
+                    square.innerHTML = '';
+                    square.classList.remove('valid-move', 'highlighted');
+                    
+                    // Add piece if exists
+                    if (piece !== 'empty') {
+                        const pieceElement = document.createElement('div');
+                        pieceElement.className = `piece ${piece}`;
+                        square.appendChild(pieceElement);
+                    }
+                    
+                    // Highlight valid moves
+                    if (this.gameState.valid_moves && this.gameState.valid_moves.includes(square.dataset.position)) {
+                        square.classList.add('valid-move');
+                    }
+                });
+            }
+
+            updateUI() {
+                // Update scores
+                document.getElementById('black-score').textContent = this.gameState.score.black;
+                document.getElementById('white-score').textContent = this.gameState.score.white;
+
+                // Update team selection
+                document.querySelectorAll('.team-btn').forEach(btn => {
+                    btn.classList.toggle('selected', btn.dataset.team === this.gameState.user_player);
+                });
+
+                // Update setup mode
+                document.getElementById('setup-controls').classList.toggle('active', this.gameState.setup_mode);
+                document.getElementById('setup-btn').classList.toggle('active', this.gameState.setup_mode);
+            }
+
+            async setTeam(team) {
+                const data = await this.apiCall('/api/set-team', {
+                    method: 'POST',
+                    body: JSON.stringify({ team })
+                });
+                
+                if (data.success) {
+                    this.currentTeam = team;
+                    await this.refreshGameState();
+                }
+            }
+
+            async resetGame() {
+                await this.apiCall('/api/reset', { method: 'POST' });
+                await this.refreshGameState();
+                this.hideAnalysis();
+            }
+
+            async clearBoard() {
+                await this.apiCall('/api/clear', { method: 'POST' });
+                await this.refreshGameState();
+                this.hideAnalysis();
+            }
+
+            async toggleSetupMode() {
+                await this.apiCall('/api/toggle-setup', { method: 'POST' });
+                await this.refreshGameState();
+                this.setupMode = this.gameState.setup_mode;
+                this.hideAnalysis();
+            }
+
+            async placePiece(position, color) {
+                await this.apiCall('/api/place-piece', {
+                    method: 'POST',
+                    body: JSON.stringify({ position, color })
+                });
+                await this.refreshGameState();
+            }
+
+            async makeMove(position) {
+                const data = await this.apiCall('/api/make-move', {
+                    method: 'POST',
+                    body: JSON.stringify({ position })
+                });
+                
+                if (data.success) {
+                    await this.refreshGameState();
+                    this.hideAnalysis();
+                }
+            }
+
+            async showValidMoves() {
+                const data = await this.apiCall('/api/valid-moves');
+                if (data.success) {
+                    this.showMessage(`Valid moves: ${data.moves.join(', ')} (${data.count} total)`, 'info');
+                    await this.refreshGameState(); // Refresh to highlight moves
+                }
+            }
+
+            async showBestMove() {
+                const data = await this.apiCall('/api/best-move');
+                if (data.success) {
+                    this.showMessage(`Best move: ${data.position} (Score: ${data.score}, +${data.pieces_gained} pieces, ${data.position_type})`, 'success');
+                    this.highlightSquare(data.position);
+                }
+            }
+
+            async analyzeAllMoves() {
+                const data = await this.apiCall('/api/analyze-moves');
+                if (data.success) {
+                    this.showAnalysis(data.moves, data.best_move);
+                }
+            }
+
+            showAnalysis(moves, bestMove) {
+                const panel = document.getElementById('analysis-panel');
+                const results = document.getElementById('analysis-results');
+                
+                if (moves.length === 0) {
+                    results.innerHTML = '<p>No valid moves available.</p>';
+                } else {
+                    let html = '';
+                    moves.forEach((move, index) => {
+                        const scoreClass = move.score >= 0 ? 'score-positive' : 'score-negative';
+                        const bestIcon = index === 0 ? '⭐ ' : '';
+                        html += `
+                            <div class="analysis-item" onclick="ui.highlightSquare('${move.position}')">
+                                <div>
+                                    <span class="move-position">${bestIcon}${move.position}</span>
+                                    <div class="move-score">
+                                        ${move.position_type} • +${move.pieces_gained} pieces
+                                    </div>
+                                </div>
+                                <div class="move-score ${scoreClass}">
+                                    ${move.score > 0 ? '+' : ''}${move.score}
+                                </div>
+                            </div>
+                        `;
+                    });
+                    results.innerHTML = html;
+                }
+                
+                panel.style.display = 'block';
+            }
+
+            hideAnalysis() {
+                document.getElementById('analysis-panel').style.display = 'none';
+            }
+
+            highlightSquare(position) {
+                // Clear existing highlights
+                document.querySelectorAll('.square.highlighted').forEach(s => s.classList.remove('highlighted'));
+                
+                // Highlight the specified square
+                const square = document.querySelector(`[data-position="${position}"]`);
+                if (square) {
+                    square.classList.add('highlighted');
+                    square.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    
+                    // Remove highlight after 3 seconds
+                    setTimeout(() => {
+                        square.classList.remove('highlighted');
+                    }, 3000);
+                }
+            }
+
+            showMessage(message, type = 'info') {
+                const messageEl = document.getElementById('message');
+                messageEl.textContent = message;
+                messageEl.className = `message ${type}`;
+                
+                // Auto-hide success/error messages after 5 seconds
+                if (type !== 'info') {
+                    setTimeout(() => {
+                        messageEl.textContent = 'Ready for next action.';
+                        messageEl.className = 'message info';
+                    }, 5000);
+                }
+            }
+
+            setLoading(loading) {
+                this.loading = loading;
+                const buttons = document.querySelectorAll('.btn');
+                buttons.forEach(btn => {
+                    if (loading) {
+                        if (!btn.querySelector('.loader')) {
+                            btn.innerHTML += '<span class="loader"></span>';
+                        }
+                        btn.disabled = true;
+                    } else {
+                        const loader = btn.querySelector('.loader');
+                        if (loader) loader.remove();
+                        btn.disabled = false;
+                    }
+                });
+            }
+
+            // Game Management Methods
+            showSaveDialog() {
+                document.getElementById('save-dialog').style.display = 'block';
+                document.getElementById('save-filename').focus();
+                this.hideAnalysis();
+                this.hideGamesList();
+            }
+
+            hideSaveDialog() {
+                document.getElementById('save-dialog').style.display = 'none';
+                document.getElementById('save-filename').value = '';
+            }
+
+            async confirmSave() {
+                const filename = document.getElementById('save-filename').value.trim();
+                const data = await this.apiCall('/api/save-game', {
+                    method: 'POST',
+                    body: JSON.stringify({ filename: filename || undefined })
+                });
+                
+                if (data.success) {
+                    this.hideSaveDialog();
+                    this.showMessage(`Game saved as ${data.filename}`, 'success');
+                }
+            }
+
+            showLoadDialog() {
+                this.showGamesList();
+                this.hideAnalysis();
+            }
+
+            async showGamesList() {
+                const data = await this.apiCall('/api/saved-games');
+                if (data.success) {
+                    this.displayGamesList(data.games);
+                    document.getElementById('games-panel').style.display = 'block';
+                    this.hideAnalysis();
+                }
+            }
+
+            hideGamesList() {
+                document.getElementById('games-panel').style.display = 'none';
+            }
+
+            async refreshGamesList() {
+                await this.showGamesList();
+            }
+
+            displayGamesList(games) {
+                const gamesList = document.getElementById('games-list');
+                
+                if (games.length === 0) {
+                    gamesList.innerHTML = '<div class="empty-state">No saved games found.<br>Save your current game to see it here!</div>';
+                    return;
+                }
+                
+                let html = '';
+                games.forEach(game => {
+                    const date = new Date(game.timestamp).toLocaleDateString();
+                    const time = new Date(game.timestamp).toLocaleTimeString();
+                    const winner = game.winner ? ` • Winner: ${game.winner}` : '';
+                    const gameOver = game.game_over ? ' • Finished' : ' • In Progress';
+                    
+                    html += `
+                        <div class="game-item">
+                            <div class="game-info">
+                                <div class="game-name">${game.name}</div>
+                                <div class="game-details">
+                                    ${game.score.black}-${game.score.white} • ${date} ${time}${gameOver}${winner}
+                                </div>
+                            </div>
+                            <div class="game-actions">
+                                <button class="game-btn" onclick="ui.loadGame('${game.filename}')">
+                                    📂 Load
+                                </button>
+                                <button class="game-btn danger" onclick="ui.deleteGame('${game.filename}')">
+                                    🗑️ Delete
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                });
+                
+                gamesList.innerHTML = html;
+            }
+
+            async loadGame(filename) {
+                if (confirm(`Are you sure you want to load '${filename.replace('.json', '')}'? This will replace the current game.`)) {
+                    const data = await this.apiCall('/api/load-game', {
+                        method: 'POST',
+                        body: JSON.stringify({ filename })
+                    });
+                    
+                    if (data.success) {
+                        await this.refreshGameState();
+                        this.hideGamesList();
+                        this.hideAnalysis();
+                        this.showMessage(`Game loaded: ${filename.replace('.json', '')}`, 'success');
+                    }
+                }
+            }
+
+            async deleteGame(filename) {
+                if (confirm(`Are you sure you want to delete '${filename.replace('.json', '')}'? This action cannot be undone.`)) {
+                    const data = await this.apiCall('/api/delete-game', {
+                        method: 'POST',
+                        body: JSON.stringify({ filename })
+                    });
+                    
+                    if (data.success) {
+                        this.showMessage(`Game deleted: ${filename.replace('.json', '')}`, 'success');
+                        await this.refreshGamesList(); // Refresh the list
+                    }
+                }
+            }
+        }
+
+        // Initialize the UI when page loads
+        let ui;
+        document.addEventListener('DOMContentLoaded', () => {
+            ui = new ReversiUI();
+        });
+    </script>
+</body>
+</html>
